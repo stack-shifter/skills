@@ -20,8 +20,9 @@ Run the checks relevant to the change. Report what passed and explain any releva
   explicitly requested. New contracts follow [problem-details.md](problem-details.md).
 - Problem Details JSON uses `application/problem+json`; body status matches HTTP status when present. Extensions stay top-level and cannot
   override standard members. Optional fields/files are relevant and contain safe arrays of messages.
-- Missing/malformed input, nested/root/multiple validation issues, expected domain errors, auth failures, and safe generic 500s are checked
-  through real middleware. JSON has one parsing owner.
+- Missing or malformed input, oversized bodies, unsupported encodings, expected domain errors, auth failures, and safe generic 500s are
+  checked through real middleware. JSON has one parsing owner. Combined validation preserves section-prefixed, nested, and repeated issues
+  where the contract specifies them.
 - Safe public messages and redacted logs contain no sensitive payloads, credentials, or internal diagnostics. Authorization precedes
   sensitive disclosure; intentional non-disclosure remains intact.
 - Application coverage is distinguished from unverified Gateway/authorizer/proxy behavior. No unrelated infrastructure customization,
@@ -32,7 +33,9 @@ Run the checks relevant to the change. Report what passed and explain any releva
 - Success, relevant not-found/conflict cases, and bodyless 204 responses preserve status, body, headers, and pagination contracts.
 - Body/path/query failures and malformed JSON use the agreed format. When the handler needs schema transformations, coercions, or
   defaults, it receives the parsed values.
-- Authentication and group/scope/resource authorization prevent controller execution and writes when rejected. Trusted identity is verified.
+- Authentication and group checks run before route schema validation. Tenant-scoped routes verify the caller's permission in the selected
+  tenant before accessing resources. Cover a caller with the correct group and no tenant access, and a permitted caller requesting a
+  resource outside their authorized scope. Verify scoped reads, writes, lists, and counts where applicable.
 - Unexpected async failures reach the four-parameter error handler; headers-sent failures delegate; sensitive diagnostics stay out of responses.
 - Persistence stays in repositories, shared clients/context stay in composition, and services own workflows/integrations where needed.
 - Cross-system cleanup retains failed work and is retryable when applicable; database deletion does not falsely imply physical object cleanup.

@@ -8,8 +8,8 @@ Reuse existing repository contracts and adapters. When repositories already have
 
 ## Drizzle Example
 
-This example uses the `Item` shape from [model-pattern.md](model-pattern.md) and an existing `items` table with matching fields,
-including string-mode timestamps. Map database records in the repository when their shape differs from the entity.
+This example uses the `Item` read model from [model-pattern.md](model-pattern.md) and an existing `items` table with matching public
+fields, including string-mode timestamps. Reuse one projection and the `itemFromRow` mapper across read and write results.
 
 For new contracts, return `null` from a lookup when no row exists. Throw `NotFoundError` when an update that requires an existing row
 matches nothing. The HTTP layer translates that error to 404. Preserve existing deletion semantics and error contracts.
@@ -44,11 +44,21 @@ export const closeDatabase = (): Promise<void> => pool.end();
 
 ```ts
 // src/data/repositories/item.repository.ts
+import { randomUUID } from 'node:crypto';
 import { eq } from 'drizzle-orm';
 import type { Item } from '../../models/entities/item.model.ts';
+import type { ItemWriteDto } from '../../models/validation/item.validation.ts';
 import { NotFoundError } from '../../utilities/errors.ts';
 import type { Db } from '../db/client.ts';
 import { items } from '../db/schema/item.schema.ts';
+import { itemFromRow } from '../mappers/item.mapper.ts';
+
+const publicItemColumns = {
+  id: items.id,
+  name: items.name,
+  createdAt: items.createdAt,
+  modifiedAt: items.modifiedAt,
+};
 
 /**
  * Persists item entities using the configured Drizzle client.
@@ -63,24 +73,30 @@ export class ItemRepository {
    * @throws When the query fails.
    */
   async findById(id: string): Promise<Item | null> {
-    const [item] = await this.db.select().from(items).where(eq(items.id, id));
-    return item ?? null;
+    const [row] = await this.db.select(publicItemColumns).from(items).where(eq(items.id, id));
+
+    return row ? itemFromRow(row) : null;
   }
 
   /**
-   * Inserts an item and returns the persisted entity.
-   * @param item Item entity to persist.
+   * Inserts an item and returns its public read model.
+   * @param input Validated write input.
    * @returns The stored item.
    * @throws When the insert fails or returns no row.
    */
-  async create(item: Item): Promise<Item> {
+  async create(input: ItemWriteDto): Promise<Item> {
     try {
-      const [saved] = await this.db.insert(items).values(item).returning();
+      const now = new Date().toISOString();
+      const [saved] = await this.db
+        .insert(items)
+        .values({ id: randomUUID(), name: input.name, createdAt: now, modifiedAt: now })
+        .returning(publicItemColumns);
+
       if (!saved) {
         throw new Error('Item insert returned no row');
       }
 
-      return saved;
+      return itemFromRow(saved);
     } catch (error) {
       throw new Error('Unable to save item', { cause: error });
     }
@@ -89,17 +105,22 @@ export class ItemRepository {
   /**
    * Updates an existing item.
    * @param id Item identifier.
-   * @param changes Fields to update.
+   * @param input Validated write input.
    * @returns The updated item.
    * @throws NotFoundError if no row matches, or a query error if the write fails.
    */
-  async update(id: string, changes: Pick<Item, 'name' | 'modifiedAt'>): Promise<Item> {
-    const [updated] = await this.db.update(items).set(changes).where(eq(items.id, id)).returning();
+  async update(id: string, input: ItemWriteDto): Promise<Item> {
+    const [updated] = await this.db
+      .update(items)
+      .set({ name: input.name, modifiedAt: new Date().toISOString() })
+      .where(eq(items.id, id))
+      .returning(publicItemColumns);
+
     if (!updated) {
       throw new NotFoundError('Item not found');
     }
 
-    return updated;
+    return itemFromRow(updated);
   }
 }
 ```
@@ -132,9 +153,9 @@ import { db } from '../data/db/client.ts';
 export const context = new RepositoryContext(db);
 ```
 
-Map validated input to an entity or domain update fields before calling the repository. See the [controller example](controller-pattern.md).
-When the application distinguishes conflicts, translate known constraint failures where the query runs. Preserve diagnostic causes for
-logging and keep driver details out of public responses.
+For simple CRUD, pass validated write inputs to the repository and explicitly select writable fields there. See the [controller
+example](controller-pattern.md). Translate known constraint failures at the query boundary when the application distinguishes conflicts.
+Preserve diagnostic causes for controlled logging and keep driver details out of public responses.
 
 Use a service for workflows or external storage rather than moving datastore calls into a controller. Multi-row changes that form one
 invariant belong in a transaction; cross-system work needs explicit failure/retry semantics. Consult

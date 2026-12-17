@@ -79,118 +79,67 @@ CORS preflight handling before authentication. Scope and ownership checks use tr
 Middleware assigns `request.user` only after verification. Controllers that read it use the same `AuthenticatedRequest` type; controllers
 that do not need identity keep ordinary `RequestHandler` declarations. See [controller-pattern.md](controller-pattern.md). Use a consistent validation handoff for each request target.
 
-## Rejection-Only Validation
+## Request Validation
 
-Use this pattern when the handler needs the original values and the schema only checks that they are acceptable. Assign the parse result to
-a named variable, return after sending an error, and call `next()` on success. The handler can read the validated value from the same
-request field, using the schema's input type where an explicit type is needed.
-
-```ts
-// src/middlewares/validate-item.middleware.ts
-import type { RequestHandler } from 'express';
-import { itemPathSchema } from '../models/validation/item.validation.ts';
-import { sendProblem } from '../utilities/problem-response.ts';
-import { StatusCode } from '../utilities/status-code.ts';
-
-/**
- * Rejects invalid item IDs before the controller runs.
- */
-export const validateItemPath: RequestHandler = (request, response, next) => {
-  const paramsValidation = itemPathSchema.safeParse(request.params);
-  if (!paramsValidation.success) {
-    sendProblem(response, StatusCode.BAD_REQUEST, 'Provide a valid item ID');
-    return;
-  }
-
-  next();
-};
-```
-
-The [route example](route-pattern.md) mounts this middleware before the read and update handlers. Those handlers read
-`request.params` directly, as shown in the [controller example](controller-pattern.md).
-
-## Parsed Request Validation
-
-Use the parsed result when a handler depends on defaults, coercion, or transformations. A successful parse leaves the original request
-values as they were.
-
-Keep three small middleware functions so route composition is easy to read. Merge targets into `validated` so body validation does not erase
-previously validated path parameters. Do not assign to `request.query` in Express 5. These examples use the Problem Details helper in
-[error-pattern.md](error-pattern.md) and formatter in [problem-details.md](problem-details.md). Keep explicit safe schema messages.
-`express.json()` owns JSON parsing; validation reads its output, including undefined for a missing body.
+For new pipelines, pass only the applicable body, params, and query schemas to one
+`validate({ body, params, query })` call per route. Compile the combined schema once at
+registration. Controllers read the parsed sections from `response.locals.validated`
+using the corresponding schema-derived output types.
 
 ```ts
 // src/middlewares/validation.middleware.ts
 import type { RequestHandler } from 'express';
+import { z } from 'zod';
 import type { ZodType } from 'zod';
 import { sendProblem } from '../utilities/problem-response.ts';
 import { StatusCode } from '../utilities/status-code.ts';
 import { formatZodIssues } from '../utilities/validation.ts';
 
+type RequestSchemas = {
+  body?: ZodType;
+  params?: ZodType;
+  query?: ZodType;
+};
+
 /**
- * Parses and stores the validated request body.
+ * Parses the configured request sections and stores their output for the controller.
  */
-export const validateBody = (schema: ZodType): RequestHandler =>
-  (request, response, next): void => {
-    const bodyValidation = schema.safeParse(request.body);
-    if (!bodyValidation.success) {
-      sendProblem(response, StatusCode.BAD_REQUEST, 'Invalid request body', {
+export const validate = (schemas: RequestSchemas): RequestHandler => {
+  const schema = z.object(schemas);
+
+  return async (request, response, next) => {
+    const validation = await schema.safeParseAsync({
+      body: request.body,
+      params: request.params,
+      query: request.query,
+    });
+
+    if (!validation.success) {
+      sendProblem(response, StatusCode.BAD_REQUEST, 'Invalid request fields', {
         reason: 'InvalidFields',
-        fields: formatZodIssues(bodyValidation.error.issues),
+        fields: formatZodIssues(validation.error.issues),
       });
       return;
     }
 
-    response.locals.validated = { ...response.locals.validated, body: bodyValidation.data };
+    response.locals.validated = validation.data;
     next();
   };
-
-/**
- * Parses and stores the validated query parameters.
- */
-export const validateQuery = (schema: ZodType): RequestHandler =>
-  (request, response, next): void => {
-    const queryValidation = schema.safeParse(request.query);
-    if (!queryValidation.success) {
-      sendProblem(response, StatusCode.BAD_REQUEST, 'Invalid query parameters', {
-        reason: 'InvalidFields',
-        fields: formatZodIssues(queryValidation.error.issues),
-      });
-      return;
-    }
-
-    response.locals.validated = { ...response.locals.validated, query: queryValidation.data };
-    next();
-  };
-
-/**
- * Parses and stores the validated path parameters.
- */
-export const validateParams = (schema: ZodType): RequestHandler =>
-  (request, response, next): void => {
-    const paramsValidation = schema.safeParse(request.params);
-    if (!paramsValidation.success) {
-      sendProblem(response, StatusCode.BAD_REQUEST, 'Invalid parameters', {
-        reason: 'InvalidFields',
-        fields: formatZodIssues(paramsValidation.error.issues),
-      });
-      return;
-    }
-
-    response.locals.validated = { ...response.locals.validated, params: paramsValidation.data };
-    next();
-  };
+};
 ```
 
-Use `safeParseAsync` and async middleware when schemas have asynchronous refinements. Test that values produced by a schema reach the
-controller when they affect application behavior.
+Use explicit safe schema messages. The combined schema prefixes field paths with their
+section, such as `body.items.0.name` or `params.itemId`. Reuse any existing validation
+pipeline and public field keys. With rejection-only validation, read the original request
+values using the schema's input type and limit those schemas to checks on the original
+values. A switch to parsed values or a different public field format is a coordinated change.
 
 ## Global Error Mapping
 
 Express 5 forwards rejected async handlers to error middleware. Keep all four parameters and delegate when headers were already sent.
-Malformed JSON fails in `express.json()` before route validation; identify its parser metadata rather than treating every `SyntaxError` as
-bad user input. Add other parser failures only when relevant to the API contract. The mapped domain errors below guarantee safe public
-messages; unknown exceptions do not. Preserve existing reasons and authentication challenges instead of adopting the illustrative ones.
+JSON parsing runs before route validation. Use known parser metadata to map malformed or incomplete requests, oversized bodies, and
+unsupported encodings. Keep unexpected errors on the generic fallback. The mapped domain errors below carry safe public messages.
+Preserve established statuses, reasons, and authentication challenges.
 
 ```ts
 // src/middlewares/global-error.middleware.ts
@@ -206,23 +155,42 @@ import { StatusCode } from '../utilities/status-code.ts';
  */
 export const globalErrorHandler: ErrorRequestHandler = (error: unknown, _request, response, next) => {
   if (response.headersSent) {
-    next(error);
+    // Express can log delegated failures. Pass only a safe diagnostic.
+    const safeError = new Error('Response failed after headers were sent');
+    safeError.stack = undefined;
+    next(safeError);
     return;
+  }
+
+  if (error instanceof URIError && 'status' in error && error.status === StatusCode.BAD_REQUEST) {
+    sendProblem(response, StatusCode.BAD_REQUEST, 'Invalid request path', { reason: 'InvalidRequest' });
+    return;
+  }
+
+  if (error instanceof Error && 'type' in error) {
+    switch (error.type) {
+      case 'entity.parse.failed':
+        sendProblem(response, StatusCode.BAD_REQUEST, 'Malformed JSON body', { reason: 'InvalidRequest' });
+        return;
+      case 'request.aborted':
+      case 'request.size.invalid':
+        sendProblem(response, StatusCode.BAD_REQUEST, 'Incomplete request body', { reason: 'InvalidRequest' });
+        return;
+      case 'entity.too.large':
+        sendProblem(response, StatusCode.PAYLOAD_TOO_LARGE, 'Request body is too large');
+        return;
+      case 'charset.unsupported':
+      case 'encoding.unsupported':
+        sendProblem(response, StatusCode.UNSUPPORTED_MEDIA_TYPE, 'Unsupported request body encoding');
+        return;
+    }
   }
 
   let status = StatusCode.INTERNAL_SERVER_ERROR;
   let reason: string | undefined;
   let message = 'An unexpected error occurred';
 
-  const malformedJson = error instanceof SyntaxError
-    && 'type' in error && error.type === 'entity.parse.failed'
-    && 'status' in error && error.status === StatusCode.BAD_REQUEST;
-
-  if (malformedJson) {
-    status = StatusCode.BAD_REQUEST;
-    reason = 'InvalidRequest';
-    message = 'Malformed JSON body';
-  } else if (error instanceof ValidationError) {
+  if (error instanceof ValidationError) {
     status = StatusCode.BAD_REQUEST;
     reason = 'InvalidFields';
     message = error.message;

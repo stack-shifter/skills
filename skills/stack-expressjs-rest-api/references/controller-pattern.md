@@ -6,25 +6,26 @@ forward unexpected async failures automatically.
 
 ## Connected Item Handlers
 
-The read route validates the original path parameter. The write routes use parsed body values because the schemas trim names. Use plain
-`RequestHandler` declarations and named input types where the handler reads values.
+Each route validates its configured request sections together. Handlers consume parsed values from `response.locals.validated` using
+named schema-derived types. These items are shared within the allowed group. Tenant-scoped resources also need the authorization checks
+described below.
 
 ```ts
 // src/controllers/item.controller.ts
 import type { RequestHandler } from 'express';
 import { context } from '../dependencies/app.dependencies.ts';
-import type { ItemPath, ItemPostDto, ItemPutDto } from '../models/validation/item.validation.ts';
+import type { ItemPath, ItemPutDto, ItemWriteDto } from '../models/validation/item.validation.ts';
 import { NotFoundError, ValidationError } from '../utilities/errors.ts';
-import { mapCreateItem } from '../utilities/mappers/item.mapper.ts';
 import { StatusCode } from '../utilities/status-code.ts';
 
 /**
  * GET /v1/items/:itemId
  * Returns the item selected by the validated path.
  */
-export const getItemByIdHandler: RequestHandler = async (request, response) => {
-  const { itemId } = request.params as ItemPath;
+export const getItemByIdHandler: RequestHandler = async (_request, response) => {
+  const { itemId }: ItemPath = response.locals.validated.params;
   const item = await context.items.findById(itemId);
+
   if (!item) {
     throw new NotFoundError('Item not found');
   }
@@ -37,36 +38,35 @@ export const getItemByIdHandler: RequestHandler = async (request, response) => {
  * Creates an item and returns its location.
  */
 export const createItemHandler: RequestHandler = async (_request, response) => {
-  const input: ItemPostDto = response.locals.validated.body;
-  const item = mapCreateItem(input);
-  const saved = await context.items.create(item);
+  const body: ItemWriteDto = response.locals.validated.body;
+  const item = await context.items.create(body);
 
-  response.location(`/v1/items/${saved.id}`).status(StatusCode.CREATED).json(saved);
+  response.location(`/v1/items/${item.id}`).status(StatusCode.CREATED).json(item);
 };
 
 /**
  * PUT /v1/items/:itemId
  * Updates the item selected by the validated path.
  */
-export const updateItemHandler: RequestHandler = async (request, response) => {
-  const { itemId } = request.params as ItemPath;
-  const input: ItemPutDto = response.locals.validated.body;
-  if (itemId !== input.id) {
+export const updateItemHandler: RequestHandler = async (_request, response) => {
+  const { itemId }: ItemPath = response.locals.validated.params;
+  const body: ItemPutDto = response.locals.validated.body;
+
+  if (itemId !== body.id) {
     throw new ValidationError('Item ID does not match the path');
   }
 
-  const changes = { name: input.name, modifiedAt: new Date().toISOString() };
-  await context.items.update(itemId, changes);
+  await context.items.update(itemId, body);
 
   response.status(StatusCode.NO_CONTENT).end();
 };
 ```
 
-Use the path assertion only after the route has validated the original path. The global error handler maps `NotFoundError` to 404.
-Preserve controller-local mappings when an existing API uses them.
+The global error handler maps `NotFoundError` to 404. Preserve controller-local mappings when an existing API uses them.
 
-Put record-ownership authorization before reads/writes when required, using trusted identity and repository queries that enforce the actual
-access boundary. A router's group authorization does not replace resource-level authorization.
+For tenant-scoped routes, resolve permission for the selected tenant from verified identity and trusted policy before calling resource
+repositories or returning data. Pass the authorized tenant to the repository and constrain the query by tenant and resource together.
+Apply the same boundary to lists, counts, creates, and mutations.
 
 ## Reading Shared Request Context
 

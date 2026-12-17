@@ -48,7 +48,7 @@ import request from 'supertest';
 const { verify, items } = vi.hoisted(() => ({
   verify: vi.fn(),
   items: {
-    findById: vi.fn(), findAll: vi.fn(), create: vi.fn(), update: vi.fn(), delete: vi.fn(),
+    findById: vi.fn(), create: vi.fn(), update: vi.fn(),
   },
 }));
 
@@ -74,15 +74,6 @@ it('uses the mounted path and passes trimmed schema output to persistence', asyn
   expect(response.status).toBe(201);
   expect(response.headers.location).toBe(`/v1/items/${id}`);
   expect(items.create).toHaveBeenCalledWith({ name: 'Example' });
-});
-
-it('passes coerced query values to the repository', async () => {
-  items.findAll.mockResolvedValue({ limit: 2, nextCursor: null, items: [] });
-  const response = await request(app).get('/v1/items?limit=2')
-    .set('Authorization', 'Bearer test-token');
-
-  expect(response.status).toBe(200);
-  expect(items.findAll).toHaveBeenCalledWith({ limit: 2 });
 });
 
 it('rejects a missing token before executing a write', async () => {
@@ -113,7 +104,7 @@ it('rejects invalid schema input before executing a write', async () => {
   expect(response.headers['access-control-allow-origin']).toBe('https://ui.example.invalid');
   expect(response.body).toMatchObject({
     type: 'about:blank', title: 'Bad Request', status: 400, reason: 'InvalidFields',
-    fields: { name: ['Enter a name.'] },
+    fields: { 'body.name': ['Enter a name.'] },
   });
   expect(items.create).not.toHaveBeenCalled();
 });
@@ -131,7 +122,19 @@ it('maps malformed JSON through the agreed error format', async () => {
   expect(items.create).not.toHaveBeenCalled();
 });
 
-it('retains both parsed params and body through update middleware', async () => {
+it('collects params and body errors in the same response', async () => {
+  const response = await request(app).put('/v1/items/not-a-uuid')
+    .set('Authorization', 'Bearer test-token').send({ id, name: '   ' });
+
+  expect(response.status).toBe(400);
+  expect(response.body.fields).toMatchObject({
+    'params.itemId': [expect.any(String)],
+    'body.name': ['Enter a name.'],
+  });
+  expect(items.update).not.toHaveBeenCalled();
+});
+
+it('passes both parsed params and body through update middleware', async () => {
   items.update.mockResolvedValue({ id, name: 'Updated' });
   const response = await request(app).put(`/v1/items/${id}`)
     .set('Authorization', 'Bearer test-token').send({ id, name: '  Updated  ' });
@@ -142,8 +145,9 @@ it('retains both parsed params and body through update middleware', async () => 
 });
 ```
 
-Also cover invalid/expired tokens, invalid params/query, missing resources, conflicts, public health/preflight, and unexpected async errors
-where relevant. Assert controller non-execution directly when the test seam permits it; repository assertions above prove no write occurred.
+For a list endpoint, verify that `?limit=2` reaches the repository as the number `2` and that omitting the parameter applies the agreed
+default. Cover invalid or expired tokens, missing resources, conflicts, public health and preflight, and unexpected async errors where
+relevant. Assert controller non-execution directly when the test seam permits it. The repository assertions above verify that no write occurred.
 For an expected 500-path log, scope the spy and assert both the response and log:
 
 ```ts
@@ -169,13 +173,14 @@ is used, exercise these observable responses with real middleware and the existi
 
 - HTTP status matches body `status` when present; content type is `application/problem+json` (allow a charset parameter).
 - Configured CORS is present on application errors, including parsing, validation, authorization, and unexpected failures.
-- Missing body, malformed JSON, and body/query/path schema failures retain the agreed statuses and optional extensions.
-- Field messages preserve multiple issues, nested/array paths such as `items.0.name`, root-level issues, and dictionary keys such as
+- Missing body, malformed JSON, oversized bodies, unsupported encodings, and schema failures retain the agreed statuses and extensions.
+- Field messages preserve multiple issues, section-prefixed paths such as `body.items.0.name`, root-level issues, and dictionary keys such as
   `__proto__`. Use safe fixture messages and verify rejected sensitive values are absent.
 - Parsed/coerced/defaulted values reach controllers; JSON is parsed once. Failed validation does not execute business logic.
 - Expected not-found/conflict reasons remain stable; fields/files appear only when relevant and access has been checked.
-- Authentication/permission failures retain 401/403 or intentional 404 and required authentication headers. No unauthorized writes or
-  sensitive resource disclosures occur.
+- Authentication and permission failures retain 401/403 or intentional 404 and required authentication headers. For tenant-scoped
+  endpoints, test a caller with the required group but without access to the selected tenant, and test a resource outside the caller's
+  authorized scope. Assert that reads disclose nothing and rejected writes leave persisted state intact.
 - Unexpected exceptions produce safe generic 500 details; responses contain no stack traces, driver/SDK details, credentials, or sensitive
   rejected values. Scope expected-log spies to their test and assert redaction; do not globally mute logs.
 - Success envelopes, Location headers, pagination, and bodyless 204 responses remain unchanged.

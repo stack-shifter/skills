@@ -1,12 +1,12 @@
 # Model Pattern
 
-Keep the repository's model layout and Zod import style. These examples use Zod 4 and separate entities from validation.
-Use descriptive PascalCase type aliases for new entity, DTO, and input shapes.
+Keep the repository's model layout and Zod import style. These examples use Zod 4 and separate public read models, validated write DTOs,
+and database rows. Use descriptive PascalCase type aliases for new model shapes.
 
 ```ts
 // src/models/entities/item.model.ts
 /**
- * Item entity returned by the repository.
+ * Public item read model returned by the repository.
  */
 export type Item = {
   id: string;
@@ -29,41 +29,44 @@ export const itemQuerySchema = z.object({
   cursor: z.string().min(1).optional(),
 });
 
-export const itemPostDtoSchema = z.object({
+export const itemWriteDtoSchema = z.object({
   name: z.string().trim().min(1, 'Enter a name.').max(128, 'Use at most 128 characters.'),
 });
 
-export const itemPutDtoSchema = z.object({
+export const itemPutDtoSchema = itemWriteDtoSchema.extend({
   id: z.uuid(),
-  name: z.string().trim().min(1, 'Enter a name.').max(128, 'Use at most 128 characters.'),
 });
 
-export type ItemPath = z.input<typeof itemPathSchema>;
+export type ItemPath = z.output<typeof itemPathSchema>;
 export type ItemQuery = z.output<typeof itemQuerySchema>;
-export type ItemPostDto = z.output<typeof itemPostDtoSchema>;
+export type ItemWriteDto = z.output<typeof itemWriteDtoSchema>;
 export type ItemPutDto = z.output<typeof itemPutDtoSchema>;
 ```
 
-The create handler maps the parsed DTO to an entity before calling the repository.
+The repository receives the validated write DTO and returns a public read model. Put shared row transformations in `data/mappers/` and
+select public fields explicitly so adding a database column cannot change the API response.
 
 ```ts
-// src/utilities/mappers/item.mapper.ts
-import { randomUUID } from 'node:crypto';
+// src/data/mappers/item.mapper.ts
 import type { Item } from '../../models/entities/item.model.ts';
-import type { ItemPostDto } from '../../models/validation/item.validation.ts';
+import type { items } from '../db/schema/item.schema.ts';
+
+type ItemRow = Pick<typeof items.$inferSelect, keyof Item>;
 
 /**
- * Builds a new item from validated input.
+ * Maps stored fields to the public item read model.
  */
-export const mapCreateItem = (input: ItemPostDto): Item => {
-  const now = new Date().toISOString();
-  return { id: randomUUID(), name: input.name, createdAt: now, modifiedAt: now };
-};
+export const itemFromRow = (row: ItemRow): Item => ({
+  id: row.id,
+  name: row.name,
+  createdAt: row.createdAt,
+  modifiedAt: row.modifiedAt,
+});
 ```
 
 - Use safe explicit validation messages when returning schema issues. Never include sensitive rejected values in public messages.
-- The body and query schemas use trimming, coercion, or defaults, so handlers consume the parsed output. The path schema checks the
-  original value. See [middleware-pattern.md](middleware-pattern.md) for both approaches.
+- Handlers consume parsed path, body, and query output. Preserve required date, numeric, and null serialization in the mapper.
+  See [middleware-pattern.md](middleware-pattern.md) for the validation handoff.
 - Keep one schema per validation target. Check repeated/nested query inputs against the actual parser configuration; do not assume a string.
 - Defaults, coercions, and transforms are behavior: test that the resulting number, trimmed name, or default reaches application logic.
 - Preserve established DTO names and schema layouts. Introduce fields and constraints only when the requested contract needs them.

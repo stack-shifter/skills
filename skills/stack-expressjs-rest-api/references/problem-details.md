@@ -32,7 +32,7 @@ failure. Preserve existing validation shapes and root keys; the example below ch
   "status": 400,
   "detail": "Invalid request body.",
   "reason": "InvalidFields",
-  "fields": { "items.0.name": ["Enter a name."] }
+  "fields": { "body.items.0.name": ["Enter a name."] }
 }
 ```
 
@@ -50,7 +50,7 @@ export const formatZodIssues = (issues: ZodError['issues']): Record<string, stri
   const fields: Record<string, string[]> = Object.create(null);
 
   for (const issue of issues) {
-    const field = issue.path.length > 0 ? issue.path.join('.') : 'root';
+    const field = issue.path.map(String).join('.') || 'root';
     const messages = fields[field] ?? [];
     messages.push(issue.message);
     fields[field] = messages;

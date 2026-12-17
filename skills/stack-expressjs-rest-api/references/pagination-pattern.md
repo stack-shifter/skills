@@ -1,8 +1,18 @@
 # Pagination Pattern
 
-Reuse the existing pagination contract. These examples show application-defined cursor encoding and a stable SQL ordering.
+Reuse the existing pagination contract. Choose the pagination model for a new endpoint based on how clients navigate and what the
+datastore supports.
 
-## Baseline Example
+## Numbered SQL Pages
+
+For clients that navigate by page number, validate a positive page number and cap the page size. Apply the same filters and authorized
+scope to the count and page queries. Order by a deterministic set of columns ending in a unique key before applying the offset and limit.
+Use a consistent database snapshot if the contract requires the count and records to reflect the same state.
+
+Shape responses through the project's pagination helper, including empty and out-of-range pages. Keep the project's parameter and
+response names. Some existing contracts call the page size `offset`. Compute the SQL offset from the page number and size.
+
+## Cursor Example
 
 ```ts
 // src/data/pagination.model.ts
@@ -27,7 +37,7 @@ export const decodeCursor = (encodedCursor: string): unknown => {
 };
 ```
 
-## Usage in a Repository
+## Using a Cursor in a Repository
 
 This query fragment uses the project's SQL schema, query builder, `z`, `ValidationError`, and row mapper. It illustrates the boundary rather than defining
 a datastore implementation; keep actual queries and cursor validation inside the repository.
@@ -69,15 +79,16 @@ return {
 
 ## Usage in a Controller
 
-For a resource with a list endpoint, add the corresponding query method to its repository.
+For a resource with a list endpoint, add the corresponding query method to its repository and mount the route with
+`validate({ query: itemQuerySchema })`. This fragment assumes the schema-derived `ItemQuery` type is already imported.
 
 ```ts
-const query = response.locals.validated.query;
+const query: ItemQuery = response.locals.validated.query;
 const paginated = await context.items.findAll(query);
 response.status(StatusCode.OK).json(paginated);
 ```
 
-## Guidance
+## Cursor Compatibility
 
 - If the repository already returns `nextCursor: null` when there is no next page, preserve that response shape
 - If the repository already has pagination utilities, extend them instead of introducing a second cursor format.
