@@ -15,6 +15,7 @@
     - [`stack-cdk-websocket-api`](#stack-cdk-websocket-api)
     - [`stack-expressjs-rest-api`](#stack-expressjs-rest-api)
     - [`stack-prototype`](#stack-prototype)
+    - [`stack-game-prototype`](#stack-game-prototype)
     - [`stack-repo-templatizer`](#stack-repo-templatizer)
   - [What Are Skills?](#what-are-skills)
   - [Building Custom Skills](#building-custom-skills)
@@ -94,6 +95,16 @@ Builds frontend-only UI prototypes from requirements, generating self-contained 
 ```bash
 npx skills add stack-shifter/skills --skill stack-prototype
 ```
+
+### `stack-game-prototype`
+
+Extends `stack-prototype` with playable experiments across engines and platforms. Use it to test game mechanics, controls, feedback, and educational activities. Defaults to Phaser for new 2D browser games and includes a reference for Phaser and iPad Safari playtests. Install both skills together.
+
+```bash
+npx skills add stack-shifter/skills --skill stack-prototype stack-game-prototype
+```
+
+Example invocation. “Use `stack-game-prototype` to build a touch-first monster truck playground for iPad Safari. Start with driving over a ramp and restarting the round.”
 
 ### `stack-repo-templatizer`
 
