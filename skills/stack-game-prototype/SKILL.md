@@ -1,6 +1,6 @@
 ---
 name: stack-game-prototype
-description: Build, refine, or review playable game prototypes across engines and platforms. Use for gameplay loops, controls, physics, or learning mechanics that need a hands-on playtest. Defaults to Phaser for new 2D browser games. Requires stack-prototype for requirements and design handoff.
+description: Build, refine, or review playable game prototypes across engines and platforms. Use for gameplay loops, controls, physics, or learning mechanics that need a hands-on playtest. Defaults to a plain HTML page with Phaser for new 2D browser games. Requires stack-prototype for requirements and design handoff.
 compatibility: Requires the stack-prototype skill and the selected engine's tools for building and running a prototype.
 ---
 
@@ -23,7 +23,7 @@ If `stack-spec-workflow` is active, follow the approved delivery phase and recor
 ## Choose the engine and target
 
 - Follow the requested engine and platform. Otherwise, reuse the project's engine, sandbox, and versions where they support the target devices and input methods.
-- For a new 2D browser game with no engine specified or established, default to Phaser. For other new games, choose the simplest toolchain that supports the target and the mechanic being tested. Record the choice and any platform assumptions that affect the playtest.
+- For a new 2D browser game with no engine specified or established, default to Phaser in a plain `index.html` with embedded CSS and browser JavaScript. Load Phaser as a browser script and run the page without a build step. Use TypeScript or Vite when requested or when the existing project uses that setup. For other new games, choose the simplest toolchain that supports the target and the mechanic being tested. Record the choice and any platform assumptions that affect the playtest.
 - Read the relevant sections of [Phaser and iPad Safari](references/phaser-ipad-safari.md) when using Phaser or targeting Safari on iPadOS.
 
 ## Build a playable slice
@@ -34,6 +34,6 @@ If `stack-spec-workflow` is active, follow the approved delivery phase and recor
 
 ## Validate and hand off
 
-1. Launch the sandbox using the selected engine's workflow and build or export it when that is part of the deliverable. Exercise the complete loop and check the success criterion, runtime errors, missing assets, and repeated restarts and exits.
+1. Launch the HTML page in a browser, using a plain static server when needed for assets. For other setups, follow the selected engine's workflow and build or export it when part of the deliverable. Exercise the complete loop and check the success criterion, runtime errors, missing assets, and repeated restarts and exits.
 2. Playtest with the intended input and target device or platform. Check control responsiveness, feedback, recovery after interruptions, and performance over multiple rounds. Record the device, platform version, input method, and scenarios tested. Mark checks that require unavailable hardware as unverified.
-3. Provide the entry point, exact run and build commands, controls, experiment goal, observed results, and open gameplay questions. Link the playable sandbox and its run instructions from the relevant flow spec when one exists. Record product behavior there using the base skill's conventions. Keep runnable instructions and playtest findings with the sandbox or the active delivery plan.
+3. Provide the entry point, launch instructions, build commands if applicable, controls, experiment goal, observed results, and open gameplay questions. Link the playable sandbox and its run instructions from the relevant flow spec when one exists. Record product behavior there using the base skill's conventions. Keep runnable instructions and playtest findings with the sandbox or the active delivery plan.

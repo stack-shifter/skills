@@ -4,8 +4,9 @@ Use the Phaser section for Phaser experiments and the Safari section for iPad br
 
 ## Phaser sandbox
 
-- Reuse the project's Phaser version and build setup. For a new sandbox, use Phaser with TypeScript, Vite, and a plain HTML entry point. Start with one runnable scene. Add a launcher within the same app when there are multiple experiments to select.
-- Start with simple shapes or sprites and the lightest physics that supports the mechanic. Bundle assets and fixtures locally so play can run from a local server without internet access after setup and build. When local play is required, verify with internet access disconnected and the local server still reachable.
+- For a new sandbox, start with `game-prototype/index.html`, one runnable scene, and embedded CSS and browser JavaScript. Load a pinned Phaser browser build with a `<script>` tag before the game script. Open the page directly or serve it from a plain static server if it loads separate assets. Reuse the project's Phaser version and toolchain when working in an existing sandbox. [Phaser installation guide](https://www.phaser.io/oss/docs/phaser/getting-started/installation)
+- Use a local Phaser script for offline play. A CDN is suitable when the project allows it and the playtest has internet access. When the deliverable must be one self-contained HTML file, embed the Phaser browser build with its license notice and keep assets inline or generated in code.
+- Start with simple shapes or sprites and the lightest physics that supports the mechanic. Keep any separate assets local when offline play is required. Verify offline play with internet access disconnected and the local server still reachable if the prototype uses one. Add a launcher when there are multiple experiments to select.
 - Fit the canvas to its container and verify that pointer coordinates stay aligned after resizing. Use the Phaser Scale Manager and keep essential controls within the usable viewport. [Phaser Scale Manager](https://docs.phaser.io/phaser/concepts/scale-manager)
 - Reset timers, held input, scores, and active objects on restart. Release listeners and timers on scene exit, and destroy the Phaser instance when unmounting its host. Exercise repeated restarts and exits to catch duplicate input, lingering audio, and pending timers.
 

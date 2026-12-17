@@ -98,7 +98,7 @@ npx skills add stack-shifter/skills --skill stack-prototype
 
 ### `stack-game-prototype`
 
-Extends `stack-prototype` with playable experiments across engines and platforms. Use it to test game mechanics, controls, feedback, and educational activities. Defaults to Phaser for new 2D browser games and includes a reference for Phaser and iPad Safari playtests. Install both skills together.
+Extends `stack-prototype` with playable experiments for mechanics, controls, feedback, and educational activities. New 2D browser games default to a plain HTML page with Phaser and embedded JavaScript. The skill includes guidance for iPad Safari playtests. Install both skills together.
 
 ```bash
 npx skills add stack-shifter/skills --skill stack-prototype stack-game-prototype
