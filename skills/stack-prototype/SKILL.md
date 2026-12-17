@@ -62,7 +62,7 @@ Gather requirements from the user inline or via the questions above. Once you ha
 Before writing any code:
 - Look for existing prototypes in the project to use as structural and visual reference
 - Read [the UI baseline and framework mappings](references/ui-baseline.md) before generating or modifying any prototype. Use its neutral sizing and layout conventions even when a future framework is known.
-- Read `docs/prototypes/design-system.md` (or an equivalent design system file in the project) if it exists — it is the authoritative record of brand, shared tokens, component patterns, and documented exceptions. Normalize inherited dimensions as described below; an old arbitrary value is not automatically an exception
+- Read `design-system.md` in the prototype output directory (`prototypes/` at the project root by default), or the project's existing design system file. Use it as the authoritative record of brand, shared tokens, component patterns, and documented exceptions. Normalize inherited dimensions as described below; an old arbitrary value is not automatically an exception
 - Choose the baseline tokens, component roles, sizes, variants, and responsive spans before coding. If no design system exists, use the bundled baseline and record those choices in `design-system.md` after generation
 - When editing an existing prototype, identify its flow and canonical shell. Normalize the edited flow and all pages sharing that shell together, including their shared controls and layout tokens. Preserve brand, content, behavior, routes, filenames, and explicit user requirements. Leave unrelated flows untouched; scope any shared design-system updates so their conventions are not silently changed. Record justified exceptions and report every affected page
 - Detect any repository-specific instructions (`AGENTS.md`, workspace docs, contribution guides, route conventions) and follow them where they affect naming, output location, or UI terminology
@@ -115,7 +115,7 @@ Choose the output location using this priority order:
 1. User-specified output path
 2. Project convention already present in the repo
 3. Repository docs or agent instructions that define prototype location
-4. A sensible default such as `docs/prototypes/` or the current working directory if no repo convention exists
+4. `prototypes/` at the project root, alongside `product-spec/`
 
 Use numbered filenames by default, preserving an explicit user instruction or an established project naming scheme when present:
 
@@ -183,7 +183,7 @@ product-spec/
   01-records.md
 ```
 
-Use relative links from each Markdown file's actual location. For example, a root-level `product-spec/01-records.md` links to `../prototypes/01-records.html`; if prototypes are in `docs/prototypes/`, use `../docs/prototypes/01-records.html` instead. Update links when locations change.
+Use relative links from each Markdown file's actual location. In the default layout, `product-spec/01-records.md` links to `../prototypes/01-records.html`. Update links when locations change.
 
 Keep each flow spec short: one or two sentences for the goal, one requirement per bullet, and observable acceptance checks. Link existing approved requirements instead of copying them. Include only relevant states and unresolved questions; write “None” when none remain.
 
